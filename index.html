@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cloud Notes</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+    <style>
+        /* Custom Typography for Markdown */
+        .prose h1 { @apply text-4xl font-extrabold mb-6 border-b pb-4 text-slate-900 dark:text-white; }
+        .prose h2 { @apply text-2xl font-bold mt-10 mb-4 text-slate-800 dark:text-slate-100; }
+        .prose h3 { @apply text-xl font-semibold mt-8 mb-3 text-slate-800 dark:text-slate-200; }
+        .prose p { @apply mb-5 leading-relaxed text-slate-600 dark:text-slate-300 text-lg; }
+        .prose ul { @apply list-disc ml-6 mb-5 space-y-2 text-slate-600 dark:text-slate-300; }
+        .prose ol { @apply list-decimal ml-6 mb-5 space-y-2 text-slate-600 dark:text-slate-300; }
+        .prose code { @apply bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-sm font-mono text-pink-600 dark:text-pink-400; }
+        .prose pre { @apply bg-slate-900 text-slate-50 p-5 rounded-xl overflow-x-auto my-6 shadow-lg; }
+        .prose pre code { @apply bg-transparent p-0 text-slate-50 text-sm; }
+        .prose blockquote { @apply border-l-4 border-blue-500 pl-6 italic text-slate-500 dark:text-slate-400 my-6 bg-blue-50 dark:bg-slate-800/50 py-4 pr-4 rounded-r-lg; }
+        .prose img { @apply rounded-xl shadow-md my-8 max-w-full h-auto; }
+        .prose a { @apply text-blue-600 dark:text-blue-400 underline hover:no-underline font-medium; }
+        .prose hr { @apply my-10 border-slate-200 dark:border-slate-700; }
+        
+        @media (prefers-color-scheme: dark) {
+            body { background-color: #0f172a; }
+        }
+
+        .glass-nav {
+            backdrop-filter: blur(10px);
+            background-color: rgba(255, 255, 255, 0.8);
+        }
+        .dark .glass-nav {
+            background-color: rgba(15, 23, 42, 0.8);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen transition-colors duration-300 font-sans">
+
+    <!-- Navigation Bar -->
+    <header class="sticky top-0 z-50 glass-nav border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-3 cursor-pointer group" onclick="loadContent()">
+                <div class="p-2 bg-blue-600 rounded-lg text-white group-hover:bg-blue-700 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                </div>
+                <h1 class="text-xl font-black tracking-tight dark:text-white">Citecase Notes</h1>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <!-- Settings Popover (Hidden by default, used for manual overrides) -->
+                <button id="refresh-btn" onclick="loadContent()" class="p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full transition-colors text-slate-500" title="Sync with GitHub">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+                </button>
+                <div id="status-dot" class="w-2 h-2 rounded-full bg-green-500"></div>
+            </div>
+        </div>
+    </header>
+
+    <!-- App Configuration (Hidden by default unless error occurs) -->
+    <section id="config-panel" class="hidden bg-white dark:bg-slate-900 border-b dark:border-slate-800">
+        <div class="max-w-4xl mx-auto px-6 py-4 flex flex-wrap gap-4 text-sm">
+            <div class="flex flex-col gap-1">
+                <label class="text-xs font-bold uppercase text-slate-400">User</label>
+                <input id="gh-user" type="text" value="citecase" class="border rounded px-3 py-1.5 dark:bg-slate-800 dark:border-slate-700 w-32 outline-none focus:ring-2 ring-blue-500">
+            </div>
+            <div class="flex flex-col gap-1">
+                <label class="text-xs font-bold uppercase text-slate-400">Repository</label>
+                <input id="gh-repo" type="text" value="testing" class="border rounded px-3 py-1.5 dark:bg-slate-800 dark:border-slate-700 w-32 outline-none focus:ring-2 ring-blue-500">
+            </div>
+            <div class="flex flex-col gap-1">
+                <label class="text-xs font-bold uppercase text-slate-400">Filename</label>
+                <input id="gh-path" type="text" value="README.md" class="border rounded px-3 py-1.5 dark:bg-slate-800 dark:border-slate-700 w-48 outline-none focus:ring-2 ring-blue-500">
+            </div>
+            <div class="flex items-end pb-0.5">
+                <button onclick="loadContent()" class="bg-slate-900 dark:bg-blue-600 text-white px-4 py-1.5 rounded font-bold hover:opacity-90 transition-opacity">Apply Changes</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Main Content Area -->
+    <main class="max-w-4xl mx-auto px-6 py-12">
+        <div id="loader" class="hidden flex flex-col items-center justify-center py-24 gap-4">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+            <p class="text-slate-400 font-medium animate-pulse">Syncing with GitHub...</p>
+        </div>
+
+        <div id="error-box" class="hidden bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-6 py-4 rounded-xl mb-8">
+            <div class="flex items-center gap-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <span id="error-message" class="font-medium"></span>
+            </div>
+        </div>
+
+        <article id="content-render" class="prose dark:prose-invert max-w-none">
+            <!-- Content injects here -->
+        </article>
+    </main>
+
+    <footer class="max-w-4xl mx-auto px-6 py-12 border-t border-slate-200 dark:border-slate-800 text-center">
+        <p class="text-slate-400 text-sm">
+            Powered by GitHub Raw & Marked.js. Last updated on load.
+        </p>
+        <button onclick="toggleConfig()" class="mt-4 text-xs text-blue-500 hover:underline">Change Repository Settings</button>
+    </footer>
+
+    <script>
+        // Set up the default values provided by the user
+        const DEFAULT_USER = "citecase";
+        const DEFAULT_REPO = "testing";
+        const DEFAULT_PATH = "README.md";
+
+        window.onload = () => {
+            // Load Content on startup
+            loadContent();
+        };
+
+        function toggleConfig() {
+            const panel = document.getElementById('config-panel');
+            panel.classList.toggle('hidden');
+        }
+
+        async function loadContent() {
+            const user = document.getElementById('gh-user').value.trim() || DEFAULT_USER;
+            const repo = document.getElementById('gh-repo').value.trim() || DEFAULT_REPO;
+            const path = document.getElementById('gh-path').value.trim() || DEFAULT_PATH;
+            
+            const contentDiv = document.getElementById('content-render');
+            const loader = document.getElementById('loader');
+            const errorBox = document.getElementById('error-box');
+            const statusDot = document.getElementById('status-dot');
+            const refreshBtn = document.getElementById('refresh-btn');
+
+            // UI Feedback
+            contentDiv.classList.add('opacity-40');
+            loader.classList.remove('hidden');
+            errorBox.classList.add('hidden');
+            statusDot.className = "w-2 h-2 rounded-full bg-yellow-500 animate-pulse";
+            refreshBtn.classList.add('animate-spin');
+
+            // Construct the Raw GitHub URL
+            // Using a timestamp query to bypass potential aggressive browser caching
+            const url = `https://raw.githubusercontent.com/${user}/${repo}/main/${path}?t=${new Date().getTime()}`;
+
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`Note not found: "${path}" in ${user}/${repo}. Ensure the repository is public.`);
+                
+                const markdown = await response.text();
+                
+                // Set the rendered HTML
+                contentDiv.innerHTML = marked.parse(markdown);
+                
+                // Highlight code blocks
+                document.querySelectorAll('pre code').forEach((el) => {
+                    hljs.highlightElement(el);
+                });
+
+                // Success UI
+                statusDot.className = "w-2 h-2 rounded-full bg-green-500";
+                document.title = `${path} | ${repo}`;
+                contentDiv.classList.remove('opacity-40');
+
+            } catch (err) {
+                document.getElementById('error-message').innerText = err.message;
+                errorBox.classList.remove('hidden');
+                statusDot.className = "w-2 h-2 rounded-full bg-red-500";
+                toggleConfig(); // Show config automatically if error occurs
+            } finally {
+                loader.classList.add('hidden');
+                refreshBtn.classList.remove('animate-spin');
+            }
+        }
+    </script>
+</body>
+</html>
